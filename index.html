@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Zubi Wakko-Chem: 50-State Edition</title>
+    <style>
+        body { margin: 0; background: #050505; color: #fff; font-family: 'Courier New', monospace; overflow: hidden; }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.9); padding: 15px; border: 2px solid #ffcc00; width: 220px; }
+        #molecule-goal { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 10; background: #ffcc00; color: #000; padding: 10px 30px; font-weight: bold; border-radius: 0 0 15px 15px; text-align: center; border: 2px solid #fff; box-shadow: 0 5px 15px rgba(255,204,0,0.3); }
+        #formula-display { display: block; font-size: 1.2em; color: #d00; margin-top: 5px; }
+        #mission-popup, #menu-overlay, #map-overlay { 
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: #000; border: 4px solid #ffcc00; padding: 25px; z-index: 100; 
+            text-align: center; display: none; width: 80%; max-height: 80vh; overflow-y: auto;
+        }
+        #mission-popup { display: block; width: auto; }
+        #palette { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 10px; background: #111; z-index: 10; border: 1px solid #444; }
+        .ele-btn { width: 50px; height: 50px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; color: black; border: 3px solid transparent; }
+        .ele-btn.active { border-color: white; box-shadow: 0 0 10px #ffcc00; transform: scale(1.1); }
+        button { cursor: pointer; padding: 8px 15px; font-weight: bold; background: #ffcc00; border: none; margin: 5px; color: #000; }
+        #super-menu { background: #333; padding: 10px; margin-top: 10px; border-radius: 5px; display: none; border: 1px solid #ff5500; }
+        #super-input { width: 80px; padding: 5px; font-weight: bold; text-align: center; }
+        .counter { color: #ffcc00; font-size: 1.2em; margin-bottom: 10px; font-weight: bold; }
+        .goal-met { color: #00ff00 !important; text-shadow: 0 0 10px #00ff00; }
+        #map-status { text-align: left; font-size: 0.8em; columns: 3; margin-top: 15px; border-top: 1px solid #444; padding-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="molecule-goal">
+        <span id="target-name">LOADING...</span>
+        <span id="formula-display">---</span>
+    </div>
+
+    <div id="mission-popup">
+        <h1 id="pop-state">STATE</h1>
+        <h2 id="pop-target">MISSION: 88 50</h2>
+        <p id="pop-molecule" style="font-size: 1.5em; color: #ffcc00;"></p>
+        <button onclick="this.parentElement.style.display='none'">88 50</button>
+    </div>
+
+    <div id="map-overlay">
+        <h2>WAKKO MAP & SING-ALONG</h2>
+        <div id="video-controls">
+            <button onclick="controlVideo('play')" style="background:#ff0000; color:white;">PLAY VIDEO</button>
+            <button onclick="controlVideo('pause')" style="background:#555; color:white;">PAUSE</button>
+        </div>
+        <div id="video-container" style="display:none; margin-top:10px;">
+            <iframe id="wakko-vid" width="560" height="315" src="https://www.youtube.com/embed/bx6c_EefZAQ?enablejsapi=1" frameborder="0" allow="autoplay; encrypted-media"></iframe>
+        </div>
+        <div id="map-status"></div>
+        <button onclick="toggleUI('map-overlay')">40 (CLOSE)</button>
+    </div>
+
+    <div id="ui">
+        <div class="counter" id="main-counter">87: <span id="atom-count">0</span> / <span id="atom-target">0</span></div>
+        <h2 id="lvl-display" style="font-size: 1em;">Level 1</h2>
+        <div id="nav-controls">
+            <button onclick="changeLevel(-1)">⬅️</button>
+            <button onclick="changeLevel(1)">➡️</button>
+            <br>
+            <button onclick="toggleUI('map-overlay')">MAP</button>
+        </div>
+        <div id="super-menu">
+            <p style="font-size: 0.7em; margin: 0 0 5px 0; color: #ff5500;">88 50 TYPE-IN:</p>
+            <input type="number" id="super-input" placeholder="Qty">
+            <button onclick="executeTypeIn()" style="background: #ff5500; color: #fff;">GO</button>
+        </div>
+    </div>
+
+    <div id="palette"></div>
+    <canvas id="cvs"></canvas>
+
+    <script>
+        const states = ["Louisiana", "Indiana", "Ohio", "Alabama", "Montana", "Colorado", "Idaho", "Texas", "Massachusetts", "New York", "Florida", "DC", "New Mexico", "Tennessee", "New Jersey", "Missouri", "Virginia", "South Dakota", "Pennsylvania", "Maine", "Rhode Island", "Delaware", "New Hampshire", "Vermont", "Connecticut", "Kansas", "Minnesota", "Alaska", "Nebraska", "North Carolina", "Wisconsin", "Washington", "Arizona", "Michigan", "Hawaii", "Mississippi", "Illinois", "South Carolina", "Maryland", "Wyoming", "Utah", "Georgia", "North Dakota", "Kentucky", "Oregon", "Arkansas", "Iowa", "California", "Oklahoma", "Nevada"];
+        
+        const molecules = [
+            {n:"METHANE", f:"CH4", t:5}, {n:"WATER", f:"H2O", t:3}, {n:"CARBON DIOXIDE", f:"CO2", t:3}, {n:"SULFURIC ACID", f:"H2SO4", t:7}, {n:"GLUCOSE", f:"C6H12O6", t:24},
+            {n:"AMMONIA", f:"NH3", t:4}, {n:"ETHANOL", f:"C2H5OH", t:9}, {n:"PROPANE", f:"C3H8", t:11}, {n:"OZONE", f:"O3", t:3}, {n:"SALT", f:"NaCl", t:2},
+            {n:"BUTANE", f:"C4H10", t:14}, {n:"ETHANE", f:"C2H6", t:8}, {n:"METHANOL", f:"CH3OH", t:6}, {n:"ACETIC ACID", f:"CH3COOH", t:8}, {n:"BENZENE", f:"C6H6", t:12},
+            {n:"ACETONE", f:"C3H6O", t:10}, {n:"UREA", f:"CH4N2O", t:8}, {n:"NITROUS OXIDE", f:"N2O", t:3}, {n:"PEROXIDE", f:"H2O2", t:4}, {n:"MAINE MIX", f:"C10H16+NaCl", t:1000000},
+            {n:"ASPIRIN", f:"C9H8O4", t:21}, {n:"CAFFEINE", f:"C8H10N4O2", t:24}, {n:"SUGAR", f:"C12H22O11", t:45}, {n:"IRON OXIDE", f:"Fe2O3", t:5}, {n:"PLASTIC", f:"(C2H4)n", t:100},
+            {n:"SUNFLOWER OIL", f:"C18H32O2", t:52}, {n:"ICE CRYSTAL", f:"(H2O)6", t:18}, {n:"CRUDE OIL", f:"C8H18", t:26}, {n:"CORN STARCH", f:"C6H10O5", t:500}, {n:"TOBACCO", f:"C10H14N2", t:26},
+            {n:"VITAMIN B", f:"C12H17N4OS", t:35}, {n:"PROPELLANT", f:"N2H4", t:6}, {n:"COPPER OXIDE", f:"CuO", t:2}, {n:"AUTOMOTIVE", f:"CH8", t:9}, {n:"JOY (SEROTONIN)", f:"C10H12N2O", t:25},
+            {n:"SWAMP GAS", f:"CH4", t:5}, {n:"LINCOLN LOG", f:"C6H10O5", t:21}, {n:"COTTON", f:"C6H10O5", t:21}, {n:"CLAM CHOWDER", f:"NaCl+H2O", t:100}, {n:"COAL", f:"C100", t:100},
+            {n:"SALT LAKE", f:"NaCl", t:1000}, {n:"PEACHES", f:"C6H12O6", t:24}, {n:"WHEAT", f:"C6H10O5", t:21}, {n:"KENTUCKY BLUE", f:"C20H30", t:50}, {n:"OREGON PINE", f:"C10H16", t:26},
+            {n:"ARKANSAS QUARTZ", f:"SiO2", t:3}, {n:"IOWA CORN", f:"C6H10O5", t:21}, {n:"CALIFORNIA GOLD", f:"Au", t:1}, {n:"OKLAHOMA OIL", f:"C8H18", t:26}, {n:"NEVADA S-MILLION", f:"X1,000,000", t:1000000}
+        ];
+
+        const elementColors = { 'C': 'blue', 'H': 'red', 'O': 'yellow', 'S': 'white', 'Na': '#a29bfe', 'Cl': '#55efc4', 'N': '#fab1a0', 'Fe': '#e67e22', 'Au': '#ffd700', 'Si': '#95a5a6' };
+        const cvs = document.getElementById('cvs');
+        const ctx = cvs.getContext('2d');
+        const countDisplay = document.getElementById('atom-count');
+        const sMenu = document.getElementById('super-menu');
+        const sInput = document.getElementById('super-input');
+        cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+
+        let level = 1, atoms = [], totalCount = 0, activeElem = { type: 'C', color: 'blue' };
+
+        function controlVideo(action) {
+            const iframe = document.getElementById('wakko-vid').contentWindow;
+            document.getElementById('video-container').style.display = 'block';
+            const cmd = action === 'play' ? 'playVideo' : 'pauseVideo';
+            iframe.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
+        }
+
+        function updatePalette() {
+            const paletteDiv = document.getElementById('palette');
+            paletteDiv.innerHTML = '';
+            let formula = molecules[level-1].f;
+            let currentSet = [];
+            
+            ['C', 'H', 'O', 'S', 'N', 'Fe', 'Na', 'Cl', 'Au', 'Si'].forEach(el => {
+                if(formula.includes(el)) currentSet.push(el);
+            });
+            if (level === 6) currentSet = ['N', 'H'];
+            if (level === 50) currentSet = ['C', 'H', 'O', 'N', 'S'];
+
+            currentSet.forEach(s => {
+                let btn = document.createElement('div');
+                btn.className = 'ele-btn' + (activeElem.type === s ? ' active' : '');
+                btn.style.background = elementColors[s] || 'gray';
+                btn.innerText = s;
+                btn.onclick = () => { activeElem = { type: s, color: btn.style.background }; updatePalette(); };
+                paletteDiv.appendChild(btn);
+            });
+            if (!currentSet.includes(activeElem.type)) activeElem = { type: currentSet[0], color: elementColors[currentSet[0]] };
+        }
+
+        function updateLevelUI() {
+            let m = molecules[level-1];
+            atoms = []; totalCount = 0; 
+            countDisplay.innerText = "0";
+            countDisplay.classList.remove('goal-met');
+            document.getElementById('atom-target').innerText = m.t.toLocaleString();
+            document.getElementById('target-name').innerText = m.n;
+            document.getElementById('formula-display').innerText = m.f;
+            document.getElementById('lvl-display').innerText = "Level " + level + ": " + states[level-1];
+            document.getElementById('pop-state').innerText = states[level-1].toUpperCase();
+            document.getElementById('pop-molecule').innerText = m.n + " (" + m.f + ")";
+            document.getElementById('mission-popup').style.display = 'block';
+            
+            let numbers = m.f.match(/\d+/g);
+            let hasBig = (numbers && numbers.some(n => parseInt(n) > 5)) || m.t > 10;
+            sMenu.style.display = hasBig ? "block" : "none";
+            updatePalette();
+        }
+
+        function executeTypeIn() {
+            let val = parseInt(sInput.value) || 0;
+            let m = molecules[level-1];
+            if (totalCount + val > m.t) val = m.t - totalCount;
+            for(let i=0; i<val; i++) {
+                totalCount++;
+                atoms.push({ x: Math.random()*cvs.width, y: Math.random()*cvs.height, ...activeElem });
+            }
+            countDisplay.innerText = totalCount.toLocaleString();
+            if (totalCount >= m.t) countDisplay.classList.add('goal-met');
+            sInput.value = '';
+        }
+
+        cvs.addEventListener('mousedown', (e) => {
+            if (totalCount < molecules[level-1].t) {
+                totalCount++;
+                atoms.push({ x: e.clientX, y: e.clientY, ...activeElem });
+                if (atoms.length > 100) atoms.shift();
+                countDisplay.innerText = totalCount.toLocaleString();
+                if (totalCount >= molecules[level-1].t) countDisplay.classList.add('goal-met');
+            }
+        });
+
+        function changeLevel(dir) { level = Math.max(1, Math.min(50, level + dir)); updateLevelUI(); }
+        function toggleUI(id) { document.getElementById(id).style.display = (document.getElementById(id).style.display === 'block') ? 'none' : 'block'; }
+
+        const mapStatus = document.getElementById('map-status');
+        states.forEach((s, i) => {
+            let item = document.createElement('div');
+            item.innerHTML = `<strong>${i+1}.</strong> ${s}`;
+            item.style.cursor = "pointer";
+            item.onclick = () => { level = i+1; updateLevelUI(); toggleUI('map-overlay'); };
+            mapStatus.appendChild(item);
+        });
+
+        function draw() {
+            ctx.fillStyle = "#050505"; ctx.fillRect(0,0,cvs.width, cvs.height);
+            atoms.forEach(a => {
+                ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, 15, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = (['white', 'yellow', '#55efc4', '#fab1a0', '#ffd700'].includes(a.color)) ? 'black' : 'white';
+                ctx.textAlign = "center"; ctx.fillText(a.type, a.x, a.y+5);
+            });
+            requestAnimationFrame(draw);
+        }
+        updateLevelUI(); draw();
+    </script>
+</body>
+</html>
